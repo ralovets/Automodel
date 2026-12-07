@@ -508,6 +508,11 @@ omit = [
     # are exercised by tests/unit_tests/models/kimi_k3/test_situ_triton.py and test_attn_res_triton.py
     "nemo_automodel/components/models/kimi_k3/situ_triton.py",
     "nemo_automodel/components/models/kimi_k3/attn_res_triton.py",
+    # Dense Inkling2 Triton kernels: checked against the eager model in
+    # tests/functional_tests/models/inkling2_dense/test_training_cuda.py (CUDA only).
+    "nemo_automodel/components/models/inkling2_dense/attention_triton.py",
+    "nemo_automodel/components/models/inkling2_dense/sconv_triton.py",
+    "nemo_automodel/components/models/inkling2_dense/swiglu_triton.py",
     # Vendored from https://github.com/uccl-project/uccl/tree/main/ep/deep_ep_wrapper
     "nemo_automodel/components/moe/uccl_ep/_buffer.py",
     "nemo_automodel/components/moe/uccl_ep/_utils.py",

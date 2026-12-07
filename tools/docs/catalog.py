@@ -33,6 +33,10 @@ _DOC_ARCH_ALIASES = {
     # HF upstream renamed ``Gemma3nForConditionalGeneration`` between releases;
     # the "Gemma 3n" variant is covered on the Gemma 3 VL page.
     "Gemma3nForConditionalGeneration": "Gemma 3n",
+    # Dense, text-only research variant of the Inkling2 decoder, trained from
+    # scratch (no released checkpoint, so no model card of its own). Its recipe
+    # is documented in examples/llm_pretrain/mini2/README.md.
+    "Inkling2DenseForCausalLM": "Inkling2ForCausalLM",
     # Checkpoint-facing alias of ``KimiK25VLForConditionalGeneration``, covered
     # by the Kimi-VL page.
     "KimiK25ForConditionalGeneration": "Kimi-K25-VL",
