@@ -314,6 +314,8 @@ class GPTDataset(MockableDataset[dict[str, torch.Tensor]]):
             self._pad_token_id = _PAD_TOKEN_ID
 
         self._eos_token_id = getattr(self.config.tokenizer, "eos_token_id", None)
+        if self.config.reset_position_ids and self._eos_token_id is None:
+            raise ValueError("reset_position_ids needs a tokenizer with an eos_token_id")
         self._pad_eos_overlap = (
             self._eos_token_id is not None
             and self._pad_token_id is not None
@@ -418,8 +420,8 @@ class GPTDataset(MockableDataset[dict[str, torch.Tensor]]):
         if not self.masks_and_position_ids_are_cacheable or not self.masks_and_position_ids_are_cached:
             attention_mask, loss_mask, position_ids = _get_ltor_masks_and_position_ids(
                 tokens,
-                # eod loss mask is not supported for now
-                -10000,
+                # eod loss mask is not supported for now; positions restart after the tokenizer's EOS
+                self._eos_token_id if self.config.reset_position_ids else -10000,
                 self.config.reset_position_ids,
                 self.config.reset_attention_mask,
                 self.config.eod_mask_loss,
@@ -447,20 +449,21 @@ class GPTDataset(MockableDataset[dict[str, torch.Tensor]]):
             loss_mask = torch.zeros_like(loss_mask)
 
         if self.config.create_attention_mask:
-            return {
+            sample = {
                 "input_ids": tokens,
                 "labels": labels,
                 "attention_mask": attention_mask,
                 "loss_mask": loss_mask,
-                # "position_ids": position_ids,
             }
         else:
-            return {
+            sample = {
                 "input_ids": tokens,
                 "labels": labels,
                 "loss_mask": loss_mask,
-                # "position_ids": position_ids,
             }
+        if self.config.reset_position_ids:
+            sample["position_ids"] = position_ids
+        return sample
 
     def mock_getitem(self, idx: int | None) -> dict[str, torch.Tensor]:
         """Return mock sample ``idx``: the fields of a sample without attention mask, of mock token ids

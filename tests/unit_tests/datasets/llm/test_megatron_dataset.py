@@ -15,10 +15,12 @@
 import json
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import torch
 
 from nemo_automodel.components.datasets.llm.formatting_utils import _get_right_trailing_pad_mask
+from nemo_automodel.components.datasets.llm.megatron.gpt_dataset import GPTDataset
 from nemo_automodel.components.datasets.llm.megatron_dataset import get_list_of_files, try_load_blend_from_json
 
 
@@ -182,3 +184,27 @@ def test_two_source_split_uses_supported_blend_config(monkeypatch, split_index, 
     result = builder._build_blended_dataset_splits()
     assert result[split_index] == "blended"
     assert captured == {"weights": [0.8, 0.2], "size": 10, "datasets": sources}
+
+
+@pytest.mark.parametrize("reset_position_ids", [False, True])
+def test_getitem_position_ids_restart_after_eos(reset_position_ids):
+    dataset = object.__new__(GPTDataset)
+    dataset.config = SimpleNamespace(
+        add_extra_token_to_sequence=True,
+        reset_position_ids=reset_position_ids,
+        reset_attention_mask=False,
+        eod_mask_loss=False,
+        create_attention_mask=False,
+    )
+    dataset.masks_and_position_ids_are_cacheable = not reset_position_ids
+    dataset.masks_and_position_ids_are_cached = False
+    dataset._pad_token_id, dataset._eos_token_id = 0, 2
+    dataset._query_document_sample_shuffle_indices = lambda idx: (np.array([5, 6, 2, 7, 2, 8, 9, 3]), None)
+
+    sample = dataset[0]
+
+    assert sample["input_ids"].tolist() == [5, 6, 2, 7, 2, 8, 9]
+    if reset_position_ids:
+        assert sample["position_ids"].tolist() == [0, 1, 2, 0, 1, 0, 1]
+    else:
+        assert "position_ids" not in sample

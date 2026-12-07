@@ -62,6 +62,9 @@ class MegatronPretrainingConfig(MockableDatasetConfig):
     """Sequence length."""
     create_attention_mask: bool = False
     """Whether to generate attention masks (not supported with fused/flash attention)."""
+    reset_position_ids: bool = False
+    """Whether samples carry ``position_ids`` that restart after every EOS token, so that a model
+    that separates documents by position attends inside one document only."""
     seed: int = 1234
     """Seed for generating the GPT dataset."""
     split: str = "900,50,50"
@@ -117,6 +120,7 @@ class MegatronPretrainingConfig(MockableDatasetConfig):
             micro_batch_size=training_schedule.local_batch_size,
             global_batch_size=training_schedule.global_batch_size,
             create_attention_mask=self.create_attention_mask,
+            reset_position_ids=self.reset_position_ids,
             seed=self.seed,
             split=self.split,
             index_mapping_dir=self.index_mapping_dir,
@@ -179,6 +183,7 @@ class MegatronPretraining:
         mmap_bin_files: bool = True,
         splits_to_build: Union[str, List[str]] | None = None,
         object_storage_config: Union[Dict, "ObjectStorageConfig"] | None = None,
+        reset_position_ids: bool = False,
     ) -> None:
         """Pretraining dataset class for Megatron-LM datasets.
         Args:
@@ -238,6 +243,8 @@ class MegatronPretraining:
             object_storage_config (Optional[Union[Dict, ObjectStorageConfig]]): Configuration for
                 reading .bin/.idx files from S3/MSC. A dict with ``path_to_idx_cache`` (required)
                 and ``bin_chunk_nbytes`` (optional, default 256 MiB) is also accepted.
+            reset_position_ids (bool): Whether samples carry ``position_ids`` that restart after every
+                EOS token.
         """
         compile_helper()
 
@@ -283,6 +290,7 @@ class MegatronPretraining:
         self.global_batch_size = global_batch_size
         self.tokenizer = tokenizer
         self.create_attention_mask = create_attention_mask
+        self.reset_position_ids = reset_position_ids
         self.seed = seed
         self.split = split
         self.index_mapping_dir = index_mapping_dir
@@ -391,7 +399,7 @@ class MegatronPretraining:
             sequence_length=self.seq_length,
             tokenizer=self.tokenizer,
             path_to_cache=self.index_mapping_dir,
-            reset_position_ids=False,
+            reset_position_ids=self.reset_position_ids,
             create_attention_mask=self.create_attention_mask,
             reset_attention_mask=False,
             eod_mask_loss=False,
