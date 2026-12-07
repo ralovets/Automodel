@@ -17,6 +17,7 @@ feed-forward per layer and the output head is tied to the embedding.
 ## Files
 
 - `mini2_1.5b_16k.yaml`: the recipe.
+- `mini2_2.7b.yaml`: the wider model with Inkling 2 Mini's tokenizer, see [mini2-2.7B](#mini2-27b).
 - `steady.py`: `SteadyRecipe`, the standard next-token recipe with the garbage collector frozen once
   training has warmed up. With many ranks the collector's pauses otherwise slow a large share of the
   updates.
@@ -90,6 +91,50 @@ Measured for this model on one H100 (80 GB), one sequence per forward:
 On 64 H100s the recipe trains at about 610K tokens per second. On GPUs with more memory, remove options
 from the bottom of the table up. Shorter sequences do not train faster at the same number of tokens per
 forward: two 4,096-token sequences per forward run at the speed and memory of one 8,192-token sequence.
+
+## mini2-2.7B
+
+`mini2_2.7b.yaml` is the same model at Inkling 2 Mini's width and with Mini's tokenizer. Its feed-forward
+is as wide as the 8 experts Mini runs for one token (8 x 1,152).
+
+| | mini2-1.5B-16k | mini2-2.7B |
+|---|---|---|
+| Parameters | 1,540,314,112 | 2,667,787,776 |
+| Hidden size / feed-forward | 2,048 / 6,144 | 2,304 / 9,216 |
+| Vocabulary | 16,384 | 201,024 (the rows of Mini's embedding) |
+| Sequences per forward | 1 | 2 |
+| Updates for one pass | 61,000 | 59,120 |
+
+Everything else is the same: layers, heads, loop, context, optimizer, schedule and loss.
+
+- **Data.** The layout above with Mini's tokenizer in `DATA_DIR/tokenizer`. The tokenizer needs an EOS
+  token that ends every document; the recipe was trained with `<|endoftext|>`.
+- **Updates.** The same text has about 3% fewer tokens with this tokenizer, so one pass over the 32B-token
+  dataset is 31B tokens, 59,120 updates.
+- **Memory.** The recipe runs two sequences per forward and rebuilds the relative logits in the backward
+  pass: 182 GiB per GPU at about 15,800 tokens per second, measured on one B300. With two sequences per forward
+  use at most 32 GPUs, so that one update stays 64 sequences.
+- **80 GB GPUs.** One sequence per forward, and loop layers recomputed as well:
+
+  ```bash
+  automodel examples/llm_pretrain/mini2/mini2_2.7b.yaml --nproc-per-node 8 \
+    --step_scheduler.local_batch_size=1 \
+    '--model.config.recompute_parts=["message_gates","feed_forward"]' \
+    '--model.config.recompute_layers=[6,7,8,9,10,11]'
+  ```
+
+  Measured on one H100 (80 GB), one sequence per forward, with `store_relative_logits: false`:
+
+  | `recompute_parts` | `recompute_layers` | Tokens/s | Memory |
+  |---|---|---|---|
+  | `[message_gates, feed_forward]` | none | out of memory | |
+  | `[message_gates, feed_forward]` | layers 6 to 9 | 6,918 | 72.8 GiB |
+  | `[message_gates, feed_forward]` | layers 6 to 11 | 6,614 | 67.2 GiB |
+  | `[message_gates, feed_forward]` | layers 6 to 17 | 5,572 | 51.8 GiB |
+  | `[message_gates]` | layers 6 to 17 | 5,862 | 57.0 GiB |
+
+  A run on several GPUs takes a few GiB more than one GPU alone; if layers 6 to 11 run out of memory,
+  recompute layers 6 to 17.
 
 ## Tests
 
