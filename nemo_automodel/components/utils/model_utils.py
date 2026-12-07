@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Callable, TypeVar, overload
 
+from nemo_automodel.shared.ddp import unwrap_ddp_model
 from nemo_automodel.shared.import_utils import safe_import
 from nemo_automodel.shared.parameter_names import canonical_parameter_fqn
 
@@ -48,6 +49,10 @@ def _get_cached_forward_signature(forward_callable: Callable[..., Any]) -> inspe
 
 def _get_forward_signature(model: nn.Module) -> inspect.Signature | None:
     """Retrieve ``model.forward`` once per callable, preserving live patches."""
+    # torch.compile wraps a module in one whose forward is (*args, **kwargs); read the original.
+    original = getattr(model, "_orig_mod", None)
+    if isinstance(original, nn.Module):
+        model = original
     forward = getattr(model, "forward", None)
     if not callable(forward):
         return None
@@ -78,7 +83,7 @@ def _supports_logits_to_keep(model: nn.Module) -> bool:
     Returns:
         bool: True if the model supports logits_to_keep, False otherwise.
     """
-    sig = _get_forward_signature(model)
+    sig = _get_forward_signature(unwrap_ddp_model(model))
     return sig is not None and "logits_to_keep" in sig.parameters
 
 
@@ -141,8 +146,10 @@ def filter_forward_kwargs(model: nn.Module, kwargs: dict) -> dict:
 
     If the model exposes ``**kwargs`` or its signature cannot be inspected, the
     input kwargs are returned unchanged. The original dict is never mutated.
+    A DDP wrapper is seen through: its own ``forward(*inputs, **kwargs)`` would
+    otherwise let every key reach the wrapped model.
     """
-    sig = _get_forward_signature(model)
+    sig = _get_forward_signature(unwrap_ddp_model(model))
     if sig is None:
         return dict(kwargs)
 
